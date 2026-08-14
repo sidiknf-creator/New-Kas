@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kas Kelas Mobile</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 0; }
+        body { background-color: #f4f6f9; padding: 12px; color: #333; }
+        .card { background: #fff; padding: 14px; border-radius: 12px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+        h2, h3 { color: #1e293b; margin-bottom: 8px; font-size: 1.1rem; }
+        
+        /* Grid & Flex Layouts */
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+        .stat-box { padding: 8px; border-radius: 8px; background: #f8fafc; }
+        .stat-box small { font-size: 0.7rem; color: #64748b; font-weight: 600; display: block; }
+        .stat-box span { font-size: 0.85rem; font-weight: bold; }
+        .text-in { color: #16a34a; }
+        .text-out { color: #dc2626; }
+        .text-total { color: #2563eb; }
+
+        /* Form Controls */
+        input, select, button { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; margin-bottom: 8px; font-size: 0.9rem; }
+        button { font-weight: bold; cursor: pointer; border: none; transition: 0.2s; }
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-success { background: #16a34a; color: white; }
+        .btn-danger { background: #dc2626; color: white; }
+        .btn-wa { background: #25d366; color: white; margin-top: 4px; }
+        .btn-sm { padding: 4px 8px; font-size: 0.75rem; width: auto; margin-bottom: 0; }
+
+        /* List Items */
+        .item-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+        .hidden-student { opacity: 0.5; background: #f1f5f9; text-decoration: line-through; }
+        
+        /* Badge Status */
+        .badge { padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: bold; cursor: pointer; }
+        .badge-lunas { background: #dcfce7; color: #15803d; }
+        .badge-belum { background: #fee2e2; color: #b91c1c; }
+        
+        .flex-gap { display: flex; gap: 6px; }
+    </style>
+</head>
+<body>
+
+    <!-- Filter Periode & Ringkasan -->
+    <div class="card">
+        <h2>Kas Kelas</h2>
+        <div class="flex-gap">
+            <select id="filterBulan" onchange="renderApp()">
+                <option value="01">Januari</option><option value="02">Februari</option>
+                <option value="03">Maret</option><option value="04">April</option>
+                <option value="05">Mei</option><option value="06">Juni</option>
+                <option value="07">Juli</option><option value="08" selected>Agustus</option>
+                <option value="09">September</option><option value="10">Oktober</option>
+                <option value="11">November</option><option value="12">Desember</option>
+            </select>
+            <select id="filterTahun" onchange="renderApp()">
+                <option value="2026" selected>2026</option>
+                <option value="2027">2027</option>
+            </select>
+        </div>
+        <div class="grid-3" style="margin-top: 6px;">
+            <div class="stat-box"><small>MASUK</small><span class="text-in" id="totalMasuk">Rp0</span></div>
+            <div class="stat-box"><small>KELUAR</small><span class="text-out" id="totalKeluar">Rp0</span></div>
+            <div class="stat-box"><small>SALDO</small><span class="text-total" id="saldoAkhir">Rp0</span></div>
+        </div>
+    </div>
+
+    <!-- Tambah Siswa & Kelola Hide -->
+    <div class="card">
+        <h3>Daftar Siswa</h3>
+        <div class="flex-gap">
+            <input type="text" id="namaSiswaInput" placeholder="Nama siswa baru...">
+            <button class="btn-primary" style="width: 35%;" onclick="tambahSiswa()">+ Tambah</button>
+        </div>
+        <div id="daftarSiswa"></div>
+        <button class="btn-wa" onclick="shareWAStatusSiswa()">Share WA Status Bayar</button>
+    </div>
+
+    <!-- Input Pengeluaran / Kas Keluar -->
+    <div class="card">
+        <h3>Catatan Pengeluaran Kas</h3>
+        <input type="text" id="ketKeluar" placeholder="Keterangan (misal: Beli Spidol)">
+        <input type="number" id="nominalKeluar" placeholder="Nominal (Rp)">
+        <button class="btn-danger" onclick="tambahPengeluaran()">- Catat Pengeluaran</button>
+    </div>
+
+    <!-- Riwayat Transaksi & Share WA -->
+    <div class="card">
+        <h3>Riwayat Transaksi</h3>
+        <div id="riwayatTransaksi"></div>
+        <button class="btn-wa" onclick="shareWARiwayat()">Share WA Riwayat Kas</button>
+    </div>
+
+    <script>
+        // Data Storage Local
+        let dataSiswa = JSON.parse(localStorage.getItem('kas_siswa')) || [];
+        let dataTransaksi = JSON.parse(localStorage.getItem('kas_transaksi')) || [];
+
+        function saveData() {
+            localStorage.setItem('kas_siswa', JSON.stringify(dataSiswa));
+            localStorage.setItem('kas_transaksi', JSON.stringify(dataTransaksi));
+            renderApp();
+        }
+
+        function formatRupiah(angka) {
+            return 'Rp' + Number(angka).toLocaleString('id-ID');
+        }
+
+        function getPeriodeAktif() {
+            const bln = document.getElementById('filterBulan').value;
+            const thn = document.getElementById('filterTahun').value;
+            return `${thn}-${bln}`;
+        }
+
+        function tambahSiswa() {
+            const input = document.getElementById('namaSiswaInput');
+            if (input.value.trim() !== "") {
+                dataSiswa.push({ id: Date.now(), nama: input.value.trim(), isHidden: false });
+                input.value = "";
+                saveData();
+            }
+        }
+
+        function toggleHideSiswa(id) {
+            dataSiswa = dataSiswa.map(s => s.id === id ? { ...s, isHidden: !s.isHidden } : s);
+            saveData();
+        }
+
+        function toggleBayarSiswa(nama, nominal = 10000) {
+            const periode = getPeriodeAktif();
+            const index = dataTransaksi.findIndex(t => t.nama === nama && t.periode === periode && t.tipe === 'masuk');
+            
+            if (index > -1) {
+                dataTransaksi.splice(index, 1); // Batal bayar
+            } else {
+                dataTransaksi.push({
+                    id: Date.now(),
+                    tanggal: new Date().toLocaleDateString('id-ID'),
+                    nama: nama,
+                    ket: `Iuran Kas (${nama})`,
+                    nominal: nominal,
+                    tipe: 'masuk',
+                    periode: periode
+                });
+            }
+            saveData();
+        }
+
+        function tambahPengeluaran() {
+            const ket = document.getElementById('ketKeluar').value;
+            const nominal = parseFloat(document.getElementById('nominalKeluar').value);
+            if (ket && nominal) {
+                dataTransaksi.push({
+                    id: Date.now(),
+                    tanggal: new Date().toLocaleDateString('id-ID'),
+                    ket: ket,
+                    nominal: nominal,
+                    tipe: 'keluar',
+                    periode: getPeriodeAktif()
+                });
+                document.getElementById('ketKeluar').value = '';
+                document.getElementById('nominalKeluar').value = '';
+                saveData();
+            }
+        }
+
+        function renderApp() {
+            const periode = getPeriodeAktif();
+            const listSiswaEl = document.getElementById('daftarSiswa');
+            const listRiwayatEl = document.getElementById('riwayatTransaksi');
+            
+            listSiswaEl.innerHTML = '';
+            listRiwayatEl.innerHTML = '';
+
+            let totalMasuk = 0;
+            let totalKeluar = 0;
+
+            // Render Siswa
+            dataSiswa.forEach(s => {
+                const sudahBayar = dataTransaksi.some(t => t.nama === s.nama && t.periode === periode && t.tipe === 'masuk');
+                const div = document.createElement('div');
+                div.className = `item-row ${s.isHidden ? 'hidden-student' : ''}`;
+                div.innerHTML = `
+                    <span>${s.nama}</span>
+                    <div class="flex-gap">
+                        <span class="badge ${sudahBayar ? 'badge-lunas' : 'badge-belum'}" onclick="toggleBayarSiswa('${s.nama}')">
+                            ${sudahBayar ? 'LUNAS' : 'BELUM'}
+                        </span>
+                        <button class="btn-sm" onclick="toggleHideSiswa(${s.id})">${s.isHidden ? 'Unhide' : 'Hide'}</button>
+                    </div>
+                `;
+                listSiswaEl.appendChild(div);
+            });
+
+            // Filter & Render Transaksi
+            const txPeriode = dataTransaksi.filter(t => t.periode === periode);
+            txPeriode.forEach(t => {
+                if(t.tipe === 'masuk') totalMasuk += t.nominal;
+                if(t.tipe === 'keluar') totalKeluar += t.nominal;
+
+                const div = document.createElement('div');
+                div.className = 'item-row';
+                div.innerHTML = `
+                    <div>
+                        <small style="color:#64748b">${t.tanggal}</small>
+                        <div>${t.ket}</div>
+                    </div>
+                    <span class="${t.tipe === 'masuk' ? 'text-in' : 'text-out'}" style="font-weight:bold">
+                        ${t.tipe === 'masuk' ? '+' : '-'}${formatRupiah(t.nominal)}
+                    </span>
+                `;
+                listRiwayatEl.appendChild(div);
+            });
+
+            // Update Total
+            document.getElementById('totalMasuk').innerText = formatRupiah(totalMasuk);
+            document.getElementById('totalKeluar').innerText = formatRupiah(totalKeluar);
+            document.getElementById('saldoAkhir').innerText = formatRupiah(totalMasuk - totalKeluar);
+        }
+
+        // WhatsApp Share Functions
+        function shareWAStatusSiswa() {
+            const periode = getPeriodeAktif();
+            let lunas = [], belum = [];
+
+            dataSiswa.filter(s => !s.isHidden).forEach(s => {
+                const sudah = dataTransaksi.some(t => t.nama === s.nama && t.periode === periode && t.tipe === 'masuk');
+                if(sudah) lunas.push(s.nama);
+                else belum.push(s.nama);
+            });
+
+            let pesan = `*REKAP IURAN KAS KELAS (${periode})*\n\n`;
+            pesan += `*LUNAS (${lunas.length}):*\n` + (lunas.map(n => `- ${n}`).join('\n') || '-') + `\n\n`;
+            pesan += `*BELUM BAYAR (${belum.length}):*\n` + (belum.map(n => `- ${n}`).join('\n') || '-');
+
+            window.open(`https://wa.me/?text=${encodeURIComponent(pesan)}`, '_blank');
+        }
+
+        function shareWARiwayat() {
+            const periode = getPeriodeAktif();
+            const txPeriode = dataTransaksi.filter(t => t.periode === periode);
+            let tMasuk = 0, tKeluar = 0;
+
+            let pesan = `*LAPORAN KEUANGAN KAS KELAS (${periode})*\n\n`;
+            txPeriode.forEach(t => {
+                if(t.tipe === 'masuk') tMasuk += t.nominal;
+                if(t.tipe === 'keluar') tKeluar += t.nominal;
+                pesan += `${t.tanggal} | ${t.ket} : ${t.tipe === 'masuk' ? '+' : '-'}${formatRupiah(t.nominal)}\n`;
+            });
+
+            pesan += `\n*TOTAL MASUK:* ${formatRupiah(tMasuk)}`;
+            pesan += `\n*TOTAL KELUAR:* ${formatRupiah(tKeluar)}`;
+            pesan += `\n*SALDO AKHIR:* ${formatRupiah(tMasuk - tKeluar)}`;
+
+            window.open(`https://wa.me/?text=${encodeURIComponent(pesan)}`, '_blank');
+        }
+
+        // Run Initial App
+        renderApp();
+    </script>
+</body>
+</html>
